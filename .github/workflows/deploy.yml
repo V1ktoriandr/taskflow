@@ -1,0 +1,44 @@
+
+name: TaskFlow Kubernetes CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and Deploy TaskFlow
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate deployment script
+        run: bash -n k8s/deploy.sh
+
+      - name: Build backend image
+        run: docker build -t taskflow-api:1.0.0 .
+
+      - name: Build frontend image
+        run: docker build -t taskflow-frontend:1.0.0 ./frontend
+
+      - name: Deploy to Minikube
+        env:
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: |
+          cat > .env <<EOF
+          POSTGRES_DB=${POSTGRES_DB}
+          POSTGRES_USER=${POSTGRES_USER}
+          POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+          EOF
+
+          chmod +x k8s/deploy.sh
+          ./k8s/deploy.sh

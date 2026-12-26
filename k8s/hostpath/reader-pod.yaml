@@ -1,0 +1,32 @@
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hostpath-reader
+  labels:
+    app: hostpath-demo
+    role: reader
+
+spec:
+  containers:
+    - name: log-reader
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+
+      command:
+        - sh
+        - -c
+        - |
+          echo "HostPath reader started"
+          touch /host-logs/hostpath.log
+          tail -F /host-logs/hostpath.log
+
+      volumeMounts:
+        - name: node-logs
+          mountPath: /host-logs
+
+  volumes:
+    - name: node-logs
+      hostPath:
+        path: /data/taskflow-logs
+        type: DirectoryOrCreate
