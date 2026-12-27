@@ -1,0 +1,170 @@
+# PIPELINE DEFINITION
+# Name: house-price-prediction-pipeline
+# Description: ML pipeline for training a house price model and predicting property prices.
+# Inputs:
+#    age: int [Default: 5.0]
+#    area: float [Default: 100.0]
+#    rooms: int [Default: 4.0]
+components:
+  comp-prediction-component:
+    executorLabel: exec-prediction-component
+    inputDefinitions:
+      artifacts:
+        model_path:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        age:
+          parameterType: NUMBER_INTEGER
+        area:
+          parameterType: NUMBER_DOUBLE
+        rooms:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+  comp-train-component:
+    executorLabel: exec-train-component
+    outputDefinitions:
+      artifacts:
+        model_path:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-prediction-component:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - prediction_component
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'pandas==3.1.2'\
+          \ 'scikit-learn==1.10.0' 'joblib==1.6.0'  &&  python3 -m pip install --quiet\
+          \ --no-warn-script-location 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef prediction_component(\n    model_path: dsl.Input[dsl.Model],\n\
+          \    area: float,\n    rooms: int,\n    age: int\n) -> float:\n    import\
+          \ os\n    import joblib\n    import pandas as pd\n\n    model_file = os.path.join(model_path.path,\
+          \ \"model.joblib\")\n    model = joblib.load(model_file)\n\n    input_data\
+          \ = pd.DataFrame([{\n        \"area\": area,\n        \"rooms\": rooms,\n\
+          \        \"age\": age\n    }])\n\n    prediction = model.predict(input_data)[0]\n\
+          \n    print(\"Prediction completed.\")\n    print(f\"Area: {area}\")\n \
+          \   print(f\"Rooms: {rooms}\")\n    print(f\"Age: {age}\")\n    print(f\"\
+          Predicted price: {prediction:.2f}\")\n\n    return float(prediction)\n\n"
+        image: python:3.12
+    exec-train-component:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_component
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'pandas==3.1.2'\
+          \ 'scikit-learn==1.10.0' 'joblib==1.6.0'  &&  python3 -m pip install --quiet\
+          \ --no-warn-script-location 'kfp==2.18.3' '--no-deps' 'typing-extensions>=3.7.4,<5;\
+          \ python_version<\"3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_component(model_path: dsl.Output[dsl.Model]):\n    import\
+          \ os\n    import joblib\n    import pandas as pd\n\n    from sklearn.linear_model\
+          \ import LinearRegression\n\n    data = {\n        \"area\": [45, 50, 55,\
+          \ 60, 65, 70, 75, 80, 85, 90,\n                 95, 100, 105, 110, 115,\
+          \ 120, 125, 130, 135, 140],\n        \"rooms\": [2, 2, 2, 3, 3, 3, 3, 3,\
+          \ 4, 4,\n                  4, 4, 4, 4, 5, 5, 5, 5, 5, 6],\n        \"age\"\
+          : [20, 15, 10, 18, 12, 8, 15, 10, 5, 12,\n                8, 5, 10, 7, 5,\
+          \ 3, 8, 4, 2, 1],\n        \"price\": [120, 135, 150, 165, 180, 195, 205,\
+          \ 220, 240, 250,\n                  270, 285, 300, 315, 335, 350, 365, 380,\
+          \ 400, 420]\n    }\n\n    df = pd.DataFrame(data)\n\n    X = df[[\"area\"\
+          , \"rooms\", \"age\"]]\n    y = df[\"price\"]\n\n    model = LinearRegression()\n\
+          \    model.fit(X, y)\n\n    os.makedirs(model_path.path, exist_ok=True)\n\
+          \    joblib.dump(model, os.path.join(model_path.path, \"model.joblib\"))\n\
+          \n    model_path.metadata[\"framework\"] = \"scikit-learn\"\n    model_path.metadata[\"\
+          algorithm\"] = \"LinearRegression\"\n\n    print(\"Model training completed.\"\
+          )\n    print(f\"Training samples: {len(X)}\")\n\n"
+        image: python:3.12
+pipelineInfo:
+  description: ML pipeline for training a house price model and predicting property
+    prices.
+  name: house-price-prediction-pipeline
+root:
+  dag:
+    tasks:
+      prediction-component:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-prediction-component
+        dependentTasks:
+        - train-component
+        inputs:
+          artifacts:
+            model_path:
+              taskOutputArtifact:
+                outputArtifactKey: model_path
+                producerTask: train-component
+          parameters:
+            age:
+              componentInputParameter: age
+            area:
+              componentInputParameter: area
+            rooms:
+              componentInputParameter: rooms
+        taskInfo:
+          name: House Price Prediction
+      train-component:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-component
+        taskInfo:
+          name: train-component
+  inputDefinitions:
+    parameters:
+      age:
+        defaultValue: 5.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      area:
+        defaultValue: 100.0
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      rooms:
+        defaultValue: 4.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.3

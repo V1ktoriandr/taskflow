@@ -1,0 +1,84 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: deploykf-app-of-apps
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: deploykf-app-of-apps
+    app.kubernetes.io/part-of: deploykf
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/deployKF/deployKF.git
+    targetRevision: v0.1.5
+    path: .
+    plugin:
+      name: deploykf
+      parameters:
+        - name: source_version
+          string: "0.1.5"
+        - name: values_files
+          array:
+            - ./sample-values.yaml
+        - name: values
+          string: |
+            argocd:
+              namespace: argocd
+              project: default
+
+            # Bitnami moved retired images out of docker.io/bitnami. Keep the
+            # kubectl helper images on the legacy registry while matching the
+            # Kubernetes 1.28 cluster with a 1.26 client.
+            deploykf_dependencies:
+              kyverno:
+                images:
+                  kubectl:
+                    repository: docker.io/bitnamilegacy/kubectl
+                    tag: 1.26.15-debian-12-r4
+            deploykf_core:
+              deploykf_auth:
+                images:
+                  kubectl:
+                    repository: docker.io/bitnamilegacy/kubectl
+                    tag: 1.26.15-debian-12-r4
+            deploykf_opt:
+              deploykf_minio:
+                enabled: true
+                images:
+                  minio:
+                    repository: docker.io/bitnamilegacy/minio
+                  minioMc:
+                    repository: docker.io/bitnamilegacy/minio-client
+                  kubectl:
+                    repository: docker.io/bitnamilegacy/kubectl
+                    tag: 1.26.15-debian-12-r4
+                  shell:
+                    repository: docker.io/bitnamilegacy/os-shell
+              deploykf_mysql:
+                enabled: true
+                images:
+                  kubectl:
+                    repository: docker.io/bitnamilegacy/kubectl
+                    tag: 1.26.15-debian-12-r4
+
+            kubeflow_dependencies:
+              kubeflow_argo_workflows:
+                enabled: true
+
+            kubeflow_tools:
+              katib:
+                enabled: false
+              notebooks:
+                enabled: false
+              pipelines:
+                enabled: true
+              tensorboards:
+                enabled: false
+              training_operator:
+                enabled: false
+              volumes:
+                enabled: false
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
